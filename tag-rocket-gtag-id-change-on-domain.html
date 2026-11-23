@@ -26,7 +26,8 @@
     // For each domain, list the IDs Tag Rocket currently uses and what to replace them with.
     // Domains are matched ignoring case and any leading www.
     // The IDs are replaced in config commands and in the send_to of events.
-    // Use an array to replace one ID with several, e.g. a rollup ID plus an ID for the domain. Have the rollup ID the one set in Tag Rocket
+    // Use an array to replace one ID with several, e.g. a rollup ID plus an ID for the domain. 
+    // Ideally have a rollup ID as the one set in Tag Rocket so it is the ID used when intially loading the script
     // A send_to has to match exactly, so a Google Ads conversion label (AW-123/label) needs its own entry.
     // Domains and IDs that are not listed are left unchanged.
     var domainIds = {
@@ -92,9 +93,20 @@
 
     var inserting = false;
 
+    // Sends a command before the pending one, without this script changing it
+    var insertCommand = function(command, target, options) {
+        inserting = true;
+
+        try {
+            w.gtag(command, target, options);
+        }
+        finally {
+            inserting = false;
+        }
+    };
+
     T.init(function() {
         T.on('GtagCommandPending',function(data, eventName){
-            // Ignore the config commands inserted below
             if (inserting) return;
 
             var args = data.arguments;
@@ -106,17 +118,10 @@
 
                 args[1] = ids[0];
 
-                if (command === 'config' && ids.length > 1) {
+                if (command === 'config') {
                     // A config command only takes one ID, so the other IDs get their own config commands, sent before this one
-                    inserting = true;
-
-                    try {
-                        for (i = 1; i < ids.length; i++) {
-                            w.gtag('config', ids[i], copyOptions(args[2]));
-                        }
-                    }
-                    finally {
-                        inserting = false;
+                    for (i = 1; i < ids.length; i++) {
+                        insertCommand('config', ids[i], copyOptions(args[2]));
                     }
                 }
 
@@ -139,7 +144,22 @@
                 }
             }
 
-            options.send_to = newSendTos.length === 1 ? newSendTos[0] : newSendTos;
+            if (command === 'event' && args[1] === 'page_view') {
+                // With an array of send_to a page_view can be sent to an ID before its config,
+                // so the other IDs get their own page_view events, sent before this one
+                for (i = 1; i < newSendTos.length; i++) {
+                    var pageViewOptions = copyOptions(options);
+
+                    pageViewOptions.send_to = newSendTos[i];
+
+                    insertCommand('event', 'page_view', pageViewOptions);
+                }
+
+                options.send_to = newSendTos[0];
+            }
+            else {
+                options.send_to = newSendTos.length === 1 ? newSendTos[0] : newSendTos;
+            }
         });
     });
 }(window,'TagRocket');
