@@ -1,0 +1,146 @@
+<script data-cfasync="false">
+/*
+    Web Site Advantage: Tag Rocket GTAG ID Change on Domain [v1.0]
+    Replaces the IDs in gtag config commands and event send_to (GA4 & Google Ads) based on the current domain
+    https://bigcommerce.websiteadvantage.com.au/tag-rocket/articles/tag-rocket-api/
+    https://github.com/Tiggerito/BigCommerce/blob/main/tag-rocket-gtag-id-change-on-domain.html
+    Copyright (C) 2026 Web Site Advantage
+    {{!-- 
+    Add this script to the BigCommerce Script Manager using the following settings:
+
+    Placement: Header
+    Location: All pages
+    Script category: Essential
+    Script type: Script
+    Script contents: this file, review any TODOs in the script and make modifications as needed
+
+    Also ensure that Tag Rocket->Global Settings->Tag Rocket API->Fire All Events is checked and published.
+    --}}
+*/
+!function(w,t){
+    // Bootstrap TagRocket
+    w[t]=w[t]||{};var T=w[t];T.i=T.i||[];if(!T.init)T.init=function(f){T.i.push(f)};
+
+    // TODO: Update these settings to match your account.
+
+    // For each domain, list the IDs Tag Rocket currently uses and what to replace them with.
+    // Domains are matched ignoring case and any leading www.
+    // The IDs are replaced in config commands and in the send_to of events.
+    // Use an array to replace one ID with several, e.g. a rollup ID plus an ID for the domain. Have the rollup ID the one set in Tag Rocket
+    // A send_to has to match exactly, so a Google Ads conversion label (AW-123/label) needs its own entry.
+    // Domains and IDs that are not listed are left unchanged.
+    var domainIds = {
+        'example.com': {
+            'G-AAAAAAAAAA': ['G-AAAAAAAAAA', 'G-BBBBBBBBBB'],
+            'AW-1111111111': 'AW-2222222222',
+            'AW-1111111111/aaaaaaaaaaaaaaaaaaaa': 'AW-2222222222/bbbbbbbbbbbbbbbbbbbb'
+        },
+        'example.co.uk': {
+            'G-AAAAAAAAAA': ['G-AAAAAAAAAA', 'G-CCCCCCCCCC']
+        }
+    };
+
+    var debug = false;
+    // End of settings --------
+
+    var has = Object.prototype.hasOwnProperty;
+
+    var normaliseDomain = function(domain) {
+        return domain.toLowerCase().replace(/^www\./, '');
+    };
+
+    var currentDomain = normaliseDomain(w.location.hostname);
+    var replacements = null;
+
+    for (var domain in domainIds) {
+        if (has.call(domainIds, domain) && normaliseDomain(domain) === currentDomain) {
+            replacements = domainIds[domain];
+        }
+    }
+
+    if (!replacements) {
+        if (debug) console.log('Tag Rocket GTAG ID Change on Domain: no replacements for ' + currentDomain);
+        return;
+    }
+
+    var isArray = function(value) {
+        return Object.prototype.toString.call(value) === '[object Array]';
+    };
+
+    // The IDs to use in place of an ID, which is just the ID itself when it has no replacement
+    var getIds = function(id) {
+        if (typeof id !== 'string' || !has.call(replacements, id)) return [id];
+
+        var ids = isArray(replacements[id]) ? replacements[id] : [replacements[id]];
+
+        if (!ids.length) return [id];
+
+        if (debug) console.log('Tag Rocket GTAG ID Change on Domain: ' + id + ' => ' + ids.join(', '));
+
+        return ids;
+    };
+
+    var copyOptions = function(options) {
+        var copy = {};
+
+        for (var key in options) {
+            if (has.call(options, key)) copy[key] = options[key];
+        }
+
+        return copy;
+    };
+
+    var inserting = false;
+
+    T.init(function() {
+        T.on('GtagCommandPending',function(data, eventName){
+            // Ignore the config commands inserted below
+            if (inserting) return;
+
+            var args = data.arguments;
+            var command = args[0];
+            var ids, i, j;
+
+            if ((command === 'config' || command === 'get') && args.length >= 2) {
+                ids = getIds(args[1]);
+
+                args[1] = ids[0];
+
+                if (command === 'config' && ids.length > 1) {
+                    // A config command only takes one ID, so the other IDs get their own config commands, sent before this one
+                    inserting = true;
+
+                    try {
+                        for (i = 1; i < ids.length; i++) {
+                            w.gtag('config', ids[i], copyOptions(args[2]));
+                        }
+                    }
+                    finally {
+                        inserting = false;
+                    }
+                }
+
+                return;
+            }
+
+            var options = args[2];
+
+            if (args.length < 3 || !options || !options.send_to) return;
+
+            // gtag accepts a single send_to or an array of them
+            var sendTos = isArray(options.send_to) ? options.send_to : [options.send_to];
+            var newSendTos = [];
+
+            for (i = 0; i < sendTos.length; i++) {
+                ids = getIds(sendTos[i]);
+
+                for (j = 0; j < ids.length; j++) {
+                    if (newSendTos.indexOf(ids[j]) === -1) newSendTos.push(ids[j]);
+                }
+            }
+
+            options.send_to = newSendTos.length === 1 ? newSendTos[0] : newSendTos;
+        });
+    });
+}(window,'TagRocket');
+</script>
