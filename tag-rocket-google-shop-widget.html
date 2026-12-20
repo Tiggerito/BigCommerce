@@ -1,0 +1,123 @@
+<script data-cfasync="false">   
+/*
+    Web Site Advantage: Tag Rocket Google Shop Widget [v1.0] 
+    Badge and survey opt-in module
+    https://bigcommerce.websiteadvantage.com.au/tag-rocket/articles/tag-rocket-api/
+    https://github.com/Tiggerito/BigCommerce/blob/main/tag-rocket-google-shop-widget.html
+    Copyright (C) 2026 Web Site Advantage
+    {{!-- 
+    Add this script to the BigCommerce Script Manager using the following settings:
+
+    Placement: Header
+    Location: All pages
+    Script category: Essential
+    Script type: Script
+    Script contents: this file, review any TODOs in the script and make modifications as needed
+
+    Also ensure that Tag Rocket->Global Settings->Tag Rocket API->Fire All Events is checked and published.
+    --}}
+*/
+    
+!function(w,d,t){
+    
+    // TODO: Update these settings to match your account.
+
+    var MERCHANT_ID = REPLACE_WITH_YOUR_ID;
+    var BADGE_POSITION = "LEFT_BOTTOM"; {{!-- LEFT_BOTTOM, RIGHT_BOTTOM --}} 
+    var SIDE_MARGIN = 36;
+    var BOTTOM_MARGIN = 36;
+    var MOBILE_SIDE_MARGIN = 16;
+    var MOBILE_BOTTOM_MARGIN = 46;
+    var OPT_IN_STYLE = "CENTER_DIALOG"; {{!-- CENTER_DIALOG, BOTTOM_RIGHT_DIALOG, BOTTOM_LEFT_DIALOG, TOP_RIGHT_DIALOG, TOP_LEFT_DIALOG, BOTTOM_TRAY --}} 
+    var ESTIMATED_DELIVERY_DAYS = 5;
+    var LANGUAGE = ""; {{!-- if not set, it uses browsers default language --}}
+    var SHOW_BADGE = true; 
+
+    // End of settings --------
+
+    var calcEstimatedDeliveryDays = function(order) {
+        return ESTIMATED_DELIVERY_DAYS;
+    }
+    var calcEstimatedDeliveryDate = function(order) {
+        var d = new Date();
+        d.setDate(d.getDate() + calcEstimatedDeliveryDays(order));
+        return d;
+    }
+
+    if (LANGUAGE) w.___gcfg = {lang: LANGUAGE};
+    
+    w[t]=w[t]||{};var T=w[t];T.i=T.i||[];if(!T.init)T.init=function(f){T.i.push(f)};
+ 
+    T.init(function(){
+
+        {{!-- https://support.google.com/merchants/answer/14632921 --}}
+
+        T.loadScript('https://www.gstatic.com/shopping/merchant/merchantwidget.js',{defer:true, id:'merchantWidgetScript'}, function(){
+            if(SHOW_BADGE) window.merchantwidget.start({ 
+                merchant_id: MERCHANT_ID,
+                position: BADGE_POSITION,
+                sideMargin: SIDE_MARGIN,
+                bottomMargin: BOTTOM_MARGIN,
+                mobileSideMargin: MOBILE_SIDE_MARGIN,
+                mobileBottomMargin: MOBILE_BOTTOM_MARGIN
+            }); 
+        });
+
+       {{!-- https://support.google.com/merchants/answer/14629205 --}}
+
+{{#if page_type '===' 'orderconfirmation'}}
+
+        var loaded = false;
+
+        var renderOptIn = function(order) {
+            w.gapi.load('surveyoptin', function() {
+                var options = {
+                    "merchant_id": MERCHANT_ID,
+                    "order_id": order.orderId,
+                    "email": order.billingAddress.email,
+                    "delivery_country": order.consignments.shipping[0].countryCode,
+                    "estimated_delivery_date": calcEstimatedDeliveryDate(order).toISOString().split('T')[0],
+                    "opt_in_style": OPT_IN_STYLE                    
+                };
+
+                var products = [];
+
+                for(var i = 0; i < order.items.length; i++) {
+                    var item = order.items[i];
+
+                    if (item.gtin) {
+                        products.push({gtin: item.gtin}); 
+                    }
+                }
+
+                if (products.length > 0) options.products = products;
+
+                w.gapi.surveyoptin.render(options);
+            });
+        }
+
+        w.tagRocketGoogleShopWidget = function() {  
+            loaded = true;
+            if (cartData) renderOptIn(cartData);
+        };
+
+        T.on(/.*/,function(data, eventName){
+            switch(eventName) {
+                case "CheckoutStep5OrderCompleted":                        
+                    if (loaded) 
+                        renderOptIn(data);
+                    else 
+                        cartData = data;
+                    break;
+            }                    
+        });
+
+        T.loadScript('https://apis.google.com/js/platform.js?onload=tagRocketGoogleShopWidget',{defer:true});
+
+{{/if}}
+
+
+        
+    })
+}(window,document,"TagRocket")
+</script>
